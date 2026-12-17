@@ -154,8 +154,8 @@ def test_the_id_does_not_depend_on_the_bodys_shape(body):
 
 
 def test_the_header_is_the_source_when_the_body_names_another_id():
-    servers' own guarantee (their request-id middleware and its tests), not something this SDK checks.)"""
-    """
+    """One source, the header: a body that disagrees is not consulted. (That the two are always equal is the
+    servers' own guarantee, in their request-id middleware and its tests, not something this SDK checks.)"""
     body = vectordb_error("COLLECTION_NOT_FOUND")
     body["error"]["request_id"] = "req_somebody_elses"
 
