@@ -5,6 +5,18 @@ All notable changes to the Aetherfy Vectors Python SDK will be documented in thi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-17
+
+### Fixed
+
+- **An error's `request_id` is now filled.** Every answer of the vector API and of the agent API carries its request
+  id in the `X-Request-Id` response header, and the error body repeats it. The SDK read a top-level `request_id` key
+  that no answer has, so `request_id` was `None` on every exception. It is now the answer's `X-Request-Id`, on the
+  vector client, the memory client and the agent helper (`spawn`, `result`, `wait`, `cancel`, `send`, `receive`,
+  `messages`, `agent_url`, `agent_urls` and `payload`), and `str(error)` ends with `(Request ID: ...)`. Quote it when
+  you contact support. A request that got no answer (no connection, a timeout) has no id, and `request_id` stays
+  `None`. The agent exception classes accept an optional `request_id` keyword.
+
 ## [1.5.0] - 2026-11-23
 
 Ships after 1.5.0, with messaging between running agents.
