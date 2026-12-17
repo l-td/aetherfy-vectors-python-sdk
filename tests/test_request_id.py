@@ -5,10 +5,14 @@ The id is on EVERY answer of both APIs, as a header. The error body repeats it (
 API, ``detail.request_id`` from the agent API), but only when the body has that shape; the header does not depend on
 the body. So the header is the one source, and nothing here reads the body for it.
 
-THE BODIES BELOW ARE THE WIRE SHAPES, copied from what the two servers answer (vectordb's errorHandler envelope with
-its ``details`` and ``documentation_url``; the control plane's ``{"detail": {...}}`` envelope). The header and the
-body carry the SAME id in each, and every test asserts the exception's id equals both, so a fixture whose two ids
-drifted apart would fail on its own.
+THE BODIES BELOW FOLLOW THE SERVERS' CODE, written by hand from it and not captured from a running server: vectordb's
+envelope (``error`` with ``code``, ``message``, ``details``, ``request_id``, ``documentation_url``) from
+``backend/middleware/errorHandler.js`` and ``withRequestId`` in ``backend/utils/requestContext.js``, and the control
+plane's ``{"detail": {"code", "message", "request_id"}}`` from ``api/middleware/request_id.py`` and
+``shared/api_errors.py``. The header and the body carry the SAME id in each fixture, and every test asserts the
+exception's id equals both, so a fixture whose two ids drifted apart would fail on its own. That a server always sends
+the two equal is that server's own guarantee (its request-id middleware and its tests); this SDK reads only the header
+and does not check it.
 
 Covered: the vector client (every status the mapping names, every body shape, the discovery call), the memory client
 (it raises what the vector client raised), and the agent helper (spawn, read, cancel, messages, peers, payload),
@@ -150,8 +154,7 @@ def test_the_id_does_not_depend_on_the_bodys_shape(body):
 
 
 def test_the_header_is_the_source_when_the_body_names_another_id():
-    """One source, the header: a body that disagrees is not consulted. (That the two are always equal is the
-    servers' own guarantee, pinned in their repositories and by the cross-repo tests.)
+    servers' own guarantee (their request-id middleware and its tests), not something this SDK checks.)"""
     """
     body = vectordb_error("COLLECTION_NOT_FOUND")
     body["error"]["request_id"] = "req_somebody_elses"
