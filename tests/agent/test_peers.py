@@ -113,7 +113,7 @@ class Lookup:
         if self.fail_with is not None:
             raise self.fail_with
         status, reply = self.replies[key]
-        return status, reply, self.retry_after
+        return status, reply, self.retry_after, None
 
     @property
     def count(self):
@@ -165,7 +165,7 @@ def test_an_already_resolved_url_is_left_alone(lookup, monkeypatch):
 
     def spy(method, url, **kwargs):
         seen.append(url)
-        return 200, {"name": "analyst", "url": OLD}, None
+        return 200, {"name": "analyst", "url": OLD}, None, None
 
     monkeypatch.setattr(_http, "request_json", spy)
 

@@ -74,7 +74,7 @@ def test_the_headers_and_body_go_out_as_json(monkeypatch):
         seen["method"] = request.get_method()
         return FakeResponse(202, {"status": "queued"})
 
-    status, body, _ = call(monkeypatch, urlopen)
+    status, body, _, _ = call(monkeypatch, urlopen)
 
     assert status == 202
     assert body == {"status": "queued"}
@@ -98,7 +98,7 @@ def test_an_http_error_status_is_returned_not_raised(monkeypatch):
             io.BytesIO(json.dumps(envelope).encode("utf-8")),
         )
 
-    status, body, _ = call(monkeypatch, urlopen)
+    status, body, _, _ = call(monkeypatch, urlopen)
 
     assert status == 409
     assert body == envelope
@@ -172,7 +172,7 @@ def test_a_retried_request_can_succeed(monkeypatch):
             raise urllib.error.URLError(socket.gaierror(-3, "Temporary failure in name resolution"))
         return FakeResponse(202, {"status": "queued"})
 
-    status, body, _ = call(monkeypatch, urlopen, repeatable=False)
+    status, body, _, _ = call(monkeypatch, urlopen, repeatable=False)
 
     assert len(attempts) == 2
     assert (status, body) == (202, {"status": "queued"})
@@ -226,7 +226,7 @@ def test_a_body_that_fails_mid_read_is_not_retried(monkeypatch):
         attempts.append(1)
         return Truncated()
 
-    status, body, _ = call(monkeypatch, urlopen)
+    status, body, _, _ = call(monkeypatch, urlopen)
 
     assert len(attempts) == 1, "a body failure must not re-send the request"
     assert status == 202
@@ -241,7 +241,7 @@ def test_a_non_json_body_decodes_to_none(monkeypatch):
         response.__exit__ = lambda *exc: False
         return response
 
-    status, body, _ = call(monkeypatch, urlopen)
+    status, body, _, _ = call(monkeypatch, urlopen)
 
     assert status == 403
     assert body is None
@@ -261,13 +261,13 @@ def _refusal(status, headers):
 
 @pytest.mark.parametrize("status", [429, 503])
 def test_the_retry_after_header_is_returned_in_seconds(monkeypatch, status):
-    _, _, retry_after = call(monkeypatch, _refusal(status, {"Retry-After": "7"}))
+    _, _, retry_after, _ = call(monkeypatch, _refusal(status, {"Retry-After": "7"}))
     assert retry_after == 7.0
 
 
 @pytest.mark.parametrize("value", ["", "soon", "-3", "nan"])
 def test_an_unreadable_retry_after_is_none(monkeypatch, value):
-    _, _, retry_after = call(monkeypatch, _refusal(429, {"Retry-After": value}))
+    _, _, retry_after, _ = call(monkeypatch, _refusal(429, {"Retry-After": value}))
     assert retry_after is None
 
 
@@ -328,14 +328,14 @@ def waits(monkeypatch):
 @pytest.mark.parametrize("code", ["RESOURCE_BUSY", "REQUEST_TIMED_OUT", "SERVICE_UNAVAILABLE"])
 def test_a_503_is_retried_once_after_its_retry_after_for_a_repeatable_call(monkeypatch, waits, code):
     urlopen, attempts = answers(refusal(code), FakeResponse(200, {"state": "active"}))
-    status, body, _ = call(monkeypatch, urlopen, repeatable=True)
+    status, body, _, _ = call(monkeypatch, urlopen, repeatable=True)
     assert (status, body, len(attempts), waits) == (200, {"state": "active"}, 2, [5.0])
 
 
 def test_resource_busy_is_retried_for_a_call_that_is_not_repeatable(monkeypatch, waits):
     # Refused before anything ran: the repeat cannot do the work twice, so even a create is sent again.
     urlopen, attempts = answers(refusal("RESOURCE_BUSY"), FakeResponse(201, {"id": "r1"}))
-    status, body, _ = call(monkeypatch, urlopen, repeatable=False)
+    status, body, _, _ = call(monkeypatch, urlopen, repeatable=False)
     assert (status, body, len(attempts), waits) == (201, {"id": "r1"}, 2, [5.0])
 
 
@@ -343,13 +343,13 @@ def test_resource_busy_is_retried_for_a_call_that_is_not_repeatable(monkeypatch,
 def test_a_503_that_may_have_partly_run_is_returned_to_a_call_that_is_not_repeatable(monkeypatch, waits, code):
     # It can come partway through the request: a blind repeat could do the work a second time.
     urlopen, attempts = answers(refusal(code))
-    status, body, _ = call(monkeypatch, urlopen, repeatable=False)
+    status, body, _, _ = call(monkeypatch, urlopen, repeatable=False)
     assert (status, body["detail"]["code"], len(attempts), waits) == (503, code, 1, [])
 
 
 def test_a_second_refusal_is_returned_as_it_came(monkeypatch, waits):
     urlopen, attempts = answers(refusal("RESOURCE_BUSY"), refusal("RESOURCE_BUSY"))
-    status, body, retry_after = call(monkeypatch, urlopen)
+    status, body, retry_after, _ = call(monkeypatch, urlopen)
     assert (status, body["detail"]["code"], retry_after, len(attempts), waits) == (503, "RESOURCE_BUSY", 5.0, 2, [5.0])
 
 
@@ -360,5 +360,5 @@ def test_a_second_refusal_is_returned_as_it_came(monkeypatch, waits):
 ])
 def test_any_other_503_is_returned_with_no_wait(monkeypatch, waits, code, retry_after):
     urlopen, attempts = answers(refusal(code, retry_after))
-    status, body, _ = call(monkeypatch, urlopen)
+    status, body, _, _ = call(monkeypatch, urlopen)
     assert (status, body["detail"]["code"], len(attempts), waits) == (503, code, 1, [])

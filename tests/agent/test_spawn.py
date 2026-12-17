@@ -53,6 +53,7 @@ def transport(monkeypatch):
         def __init__(self):
             self.calls = []
             self.retry_after = None
+            self.request_id = None
             self.reply = (202, ACCEPTED)
 
         def __call__(self, method, url, *, api_key, ua, body=None, **kwargs):
@@ -67,7 +68,7 @@ def transport(monkeypatch):
                 }
             )
             status, body = self.reply
-            return status, body, self.retry_after
+            return status, body, self.retry_after, self.request_id
 
     fake = Transport()
     monkeypatch.setattr(aetherfy_agent._http, "request_json", fake)

@@ -17,6 +17,7 @@ class Transport:
     def __init__(self):
         self.calls = []
         self.retry_after = None
+        self.request_id = None
         self.reply = (200, {})
         # A test that drives several routes sets a function of (method, url)
         # returning (status, body), instead of queueing one reply.
@@ -36,7 +37,7 @@ class Transport:
         status, reply_body = (
             self.reply if self.route is None else self.route(method, url)
         )
-        return status, reply_body, self.retry_after
+        return status, reply_body, self.retry_after, self.request_id
 
 
 @pytest.fixture

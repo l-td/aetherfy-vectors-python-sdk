@@ -279,7 +279,6 @@ class TestParseErrorResponse:
         """Test parsing 401 authentication error."""
         response_data = {
             "message": "Unauthorized",
-            "request_id": "req_123",
             "error_code": "INVALID_API_KEY",
         }
         error = parse_error_response(response_data, 401)
@@ -291,7 +290,6 @@ class TestParseErrorResponse:
         """Test parsing 429 rate limit error."""
         response_data = {
             "message": "Rate limit exceeded",
-            "request_id": "req_123",
         }
         error = parse_error_response(response_data, 429, {"Retry-After": "60"})
         assert isinstance(error, RateLimitExceededError)
@@ -303,19 +301,19 @@ class TestParseErrorResponse:
 
     def test_parse_error_response_502(self):
         """Test parsing 502 service unavailable error."""
-        response_data = {"message": "Bad Gateway", "request_id": "req_123"}
+        response_data = {"message": "Bad Gateway"}
         error = parse_error_response(response_data, 502)
         assert isinstance(error, ServiceUnavailableError)
 
     def test_parse_error_response_503(self):
         """Test parsing 503 service unavailable error."""
-        response_data = {"message": "Service Unavailable", "request_id": "req_123"}
+        response_data = {"message": "Service Unavailable"}
         error = parse_error_response(response_data, 503)
         assert isinstance(error, ServiceUnavailableError)
 
     def test_parse_error_response_504(self):
         """Test parsing 504 gateway timeout error."""
-        response_data = {"message": "Gateway Timeout", "request_id": "req_123"}
+        response_data = {"message": "Gateway Timeout"}
         error = parse_error_response(response_data, 504)
         assert isinstance(error, ServiceUnavailableError)
 
@@ -323,7 +321,6 @@ class TestParseErrorResponse:
         """Test parsing 404 collection not found error."""
         response_data = {
             "message": "Collection not found",
-            "request_id": "req_123",
             "error_code": "COLLECTION_NOT_FOUND",
             "details": {"collection_name": "test_collection"},
         }
@@ -335,7 +332,6 @@ class TestParseErrorResponse:
         """Test parsing 404 point not found error."""
         response_data = {
             "message": "Point not found",
-            "request_id": "req_123",
             "error_code": "POINT_NOT_FOUND",
             "details": {"point_id": "point_123", "collection_name": "test_collection"},
         }
@@ -344,7 +340,7 @@ class TestParseErrorResponse:
 
     def test_parse_error_response_400(self):
         """Test parsing 400 validation error."""
-        response_data = {"message": "Bad Request", "request_id": "req_123"}
+        response_data = {"message": "Bad Request"}
         error = parse_error_response(response_data, 400)
         assert isinstance(error, ValidationError)
 
@@ -404,19 +400,19 @@ class TestParseErrorResponse:
         """Test that plain 429 without STORAGE_LIMIT_EXCEEDED still maps to RateLimitExceededError."""
         from aetherfy_vectors.exceptions import RateLimitExceededError
 
-        response_data = {"message": "Too many requests", "request_id": "req_123"}
+        response_data = {"message": "Too many requests"}
         error = parse_error_response(response_data, 429)
         assert isinstance(error, RateLimitExceededError)
 
     def test_parse_error_response_408(self):
         """Test parsing 408 request timeout error."""
-        response_data = {"message": "Request Timeout", "request_id": "req_123"}
+        response_data = {"message": "Request Timeout"}
         error = parse_error_response(response_data, 408)
         assert isinstance(error, RequestTimeoutError)
 
     def test_parse_error_response_generic(self):
         """Test parsing generic error."""
-        response_data = {"message": "Unknown error", "request_id": "req_123"}
+        response_data = {"message": "Unknown error"}
         error = parse_error_response(response_data, 500)
         assert isinstance(error, AetherfyVectorsException)
         assert not isinstance(error, ValidationError)

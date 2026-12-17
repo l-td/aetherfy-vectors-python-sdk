@@ -23,7 +23,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional, Tuple, cast
 
-from aetherfy_vectors.utils import parse_retry_after
+from aetherfy_vectors.utils import parse_retry_after, request_id_of
 
 from .exceptions import AgentTransportError
 from .models import PeerResponse
@@ -61,6 +61,11 @@ def _retry_after_of(response: Any) -> Optional[float]:
     """The ``Retry-After`` header of a response, in seconds, or None."""
     headers = getattr(response, "headers", None)
     return parse_retry_after(headers.get("Retry-After") if headers else None)
+
+
+def _request_id_of(response: Any) -> Optional[str]:
+    """The ``X-Request-Id`` header of a response, or None."""
+    return request_id_of(getattr(response, "headers", None))
 
 
 #: The control plane's 503s worth one more try after their Retry-After. RESOURCE_BUSY: the request was refused before
@@ -141,13 +146,18 @@ def request_json(
     body: Optional[Dict[str, Any]] = None,
     timeout: Optional[float] = DEFAULT_TIMEOUT,
     refusals: str = REFUSALS_BY_THE_RULE,
-) -> Tuple[int, Any, Optional[float]]:
+) -> Tuple[int, Any, Optional[float], Optional[str]]:
     """
-    Send one JSON request and return ``(status_code, parsed_body, retry_after)``.
+    Send one JSON request and return ``(status_code, parsed_body, retry_after,
+    request_id)``.
 
     ``retry_after`` is the seconds the response's ``Retry-After`` header asked
     to wait (a number or an HTTP date), or None when it sent none or an
     unreadable one. Nothing here waits it: see below.
+
+    ``request_id`` is the response's ``X-Request-Id`` header: the id every
+    answer of the control plane carries, and the one an error built from the
+    answer reports. None only when no header came back.
 
     An HTTP error status is a RETURN, not a raise: the caller maps 413 and 429
     onto its own types and needs the body to do it. Only a request that never
@@ -200,13 +210,14 @@ def request_json(
             response = urllib.request.urlopen(request, timeout=timeout)
         except urllib.error.HTTPError as exc:  # a status, not a transport failure
             status, body, retry_after = exc.code, _read_json(exc), _retry_after_of(exc)
+            request_id = _request_id_of(exc)
             if attempts < 2 and _worth_one_more_try(
                 status, body, retry_after, repeatable=repeatable, refusals=refusals
             ):
                 # The rule refused a missing Retry-After: here it is a number.
                 _sleep(cast(float, retry_after))
                 continue
-            return status, body, retry_after
+            return status, body, retry_after, request_id
         except (urllib.error.URLError, OSError) as exc:
             last_error = exc
             if never_delivered(exc) or repeatable:
@@ -221,6 +232,7 @@ def request_json(
                 response.getcode(),
                 _read_json(response),
                 _retry_after_of(response),
+                _request_id_of(response),
             )
 
     raise AgentTransportError(

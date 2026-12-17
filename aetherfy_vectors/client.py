@@ -341,7 +341,9 @@ class AetherfyVectorsClient:
                 raise AetherfyVectorsException(
                     f"Region discovery returned {resp.status_code} from {url}. "
                     "Check that your API key is valid for the discovery endpoint.",
-                    **server_fields(parse_error_response(answer, resp.status_code)),
+                    **server_fields(
+                        parse_error_response(answer, resp.status_code, resp.headers)
+                    ),
                 )
             try:
                 self._regions_discovery_cache = _json.loads(resp.content or b"{}")

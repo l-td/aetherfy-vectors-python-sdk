@@ -100,8 +100,8 @@ class PayloadUnavailable(AgentError):
     tried and why it did not answer.
     """
 
-    def __init__(self, message: str):
-        super().__init__(message)
+    def __init__(self, message: str, *, request_id: Optional[str] = None):
+        super().__init__(message, request_id=request_id)
 
 
 class SpawnError(AgentError):
@@ -120,12 +120,14 @@ class SpawnError(AgentError):
         status_code: Optional[int] = None,
         error_code: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         retry_after: Optional[float] = None,
     ):
         super().__init__(
             message,
             status_code=status_code,
             details=details,
+            request_id=request_id,
             error_code=error_code,
         )
         self.retry_after = retry_after
@@ -147,12 +149,14 @@ class PayloadTooLarge(SpawnError):
         payload_bytes: Optional[int] = None,
         max_bytes: Optional[int] = None,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
     ):
         super().__init__(
             message,
             status_code=413,
             error_code=RUN_PAYLOAD_TOO_LARGE,
             details=details,
+            request_id=request_id,
         )
         self.payload_bytes = payload_bytes
         self.max_bytes = max_bytes
@@ -193,6 +197,7 @@ class RunLineFull(SpawnError):
         max_in_flight_runs: Optional[int] = None,
         limit: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         retry_after: Optional[float] = None,
     ):
         super().__init__(
@@ -200,6 +205,7 @@ class RunLineFull(SpawnError):
             status_code=429,
             error_code=AGENT_RUN_LINE_FULL,
             details=details,
+            request_id=request_id,
             retry_after=retry_after,
         )
         self.waiting_count = waiting_count
@@ -287,12 +293,14 @@ class RunReadError(AgentError):
         status_code: Optional[int] = None,
         error_code: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         retry_after: Optional[float] = None,
     ):
         super().__init__(
             message,
             status_code=status_code,
             details=details,
+            request_id=request_id,
             error_code=error_code,
         )
         self.retry_after = retry_after
@@ -312,12 +320,14 @@ class RunNotFound(RunReadError):
         message: str,
         *,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
     ):
         super().__init__(
             message,
             status_code=404,
             error_code=DEPLOYMENT_NOT_FOUND,
             details=details,
+            request_id=request_id,
         )
 
 
@@ -348,6 +358,7 @@ class RunAccessDenied(RunReadError):
         message: str,
         *,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         error_code: str = DEPLOYMENT_ACCESS_DENIED,
     ):
         super().__init__(
@@ -355,6 +366,7 @@ class RunAccessDenied(RunReadError):
             status_code=403,
             error_code=error_code,
             details=details,
+            request_id=request_id,
         )
 
 
@@ -376,12 +388,14 @@ class WaitTimeoutInvalid(RunReadError):
         message: str,
         *,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
     ):
         super().__init__(
             message,
             status_code=422,
             error_code=DEPLOYMENT_WAIT_TIMEOUT_INVALID,
             details=details,
+            request_id=request_id,
         )
 
 
@@ -411,12 +425,14 @@ class RunCancelError(AgentError):
         status_code: Optional[int] = None,
         error_code: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         retry_after: Optional[float] = None,
     ):
         super().__init__(
             message,
             status_code=status_code,
             details=details,
+            request_id=request_id,
             error_code=error_code,
         )
         self.retry_after = retry_after
@@ -435,12 +451,14 @@ class NotARun(RunCancelError):
         message: str,
         *,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
     ):
         super().__init__(
             message,
             status_code=409,
             error_code=DEPLOYMENT_NOT_A_RUN,
             details=details,
+            request_id=request_id,
         )
 
 
@@ -506,12 +524,14 @@ class PeerLookupError(AgentError):
         status_code: Optional[int] = None,
         error_code: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         retry_after: Optional[float] = None,
     ):
         super().__init__(
             message,
             status_code=status_code,
             details=details,
+            request_id=request_id,
             error_code=error_code,
         )
         self.retry_after = retry_after
@@ -532,12 +552,14 @@ class PeerNotFound(PeerLookupError):
         message: str,
         *,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
     ):
         super().__init__(
             message,
             status_code=404,
             error_code=AGENT_NOT_FOUND,
             details=details,
+            request_id=request_id,
         )
 
 
@@ -556,12 +578,14 @@ class PeerHasNoUrl(PeerLookupError):
         message: str,
         *,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
     ):
         super().__init__(
             message,
             status_code=409,
             error_code=PEER_HAS_NO_URL,
             details=details,
+            request_id=request_id,
         )
 
 
@@ -603,12 +627,14 @@ class MessageError(AgentError):
         status_code: Optional[int] = None,
         error_code: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         retry_after: Optional[float] = None,
     ):
         super().__init__(
             message,
             status_code=status_code,
             details=details,
+            request_id=request_id,
             error_code=error_code,
         )
         self.retry_after = retry_after
@@ -622,9 +648,19 @@ class MessageTooLarge(MessageError):
     large data in a collection and send its id.
     """
 
-    def __init__(self, message: str, *, details: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
+    ):
         super().__init__(
-            message, status_code=413, error_code=RUN_MESSAGE_TOO_LARGE, details=details
+            message,
+            status_code=413,
+            error_code=RUN_MESSAGE_TOO_LARGE,
+            details=details,
+            request_id=request_id,
         )
         details = details or {}
         self.message_bytes = details.get("message_bytes")
@@ -643,6 +679,7 @@ class MessageRateLimited(MessageError):
         message: str,
         *,
         details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
         retry_after: Optional[float] = None,
     ):
         super().__init__(
@@ -650,6 +687,7 @@ class MessageRateLimited(MessageError):
             status_code=429,
             error_code=RUN_MESSAGE_RATE_LIMITED,
             details=details,
+            request_id=request_id,
             retry_after=retry_after,
         )
 
@@ -662,9 +700,19 @@ class MailboxFull(MessageError):
     many.
     """
 
-    def __init__(self, message: str, *, details: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
+    ):
         super().__init__(
-            message, status_code=429, error_code=RUN_MAILBOX_FULL, details=details
+            message,
+            status_code=429,
+            error_code=RUN_MAILBOX_FULL,
+            details=details,
+            request_id=request_id,
         )
         details = details or {}
         self.unread = details.get("unread")
@@ -678,12 +726,19 @@ class MessageStorageFull(MessageError):
     and end, so there is no ``retry_after``.
     """
 
-    def __init__(self, message: str, *, details: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
+    ):
         super().__init__(
             message,
             status_code=429,
             error_code=RUN_MESSAGE_STORAGE_FULL,
             details=details,
+            request_id=request_id,
         )
 
 
@@ -694,12 +749,19 @@ class RecipientEnded(MessageError):
     run instead. ``recipient_state`` is how it ended.
     """
 
-    def __init__(self, message: str, *, details: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
+    ):
         super().__init__(
             message,
             status_code=409,
             error_code=RUN_MESSAGE_RECIPIENT_ENDED,
             details=details,
+            request_id=request_id,
         )
         self.recipient_state = (details or {}).get("recipient_state")
 
@@ -711,11 +773,18 @@ class SenderEnded(MessageError):
     will come. ``sender_state`` is how it ended.
     """
 
-    def __init__(self, message: str, *, details: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        details: Optional[Dict[str, Any]] = None,
+        request_id: Optional[str] = None,
+    ):
         super().__init__(
             message,
             status_code=409,
             error_code=RUN_MESSAGE_SENDER_ENDED,
             details=details,
+            request_id=request_id,
         )
         self.sender_state = (details or {}).get("sender_state")

@@ -203,9 +203,10 @@ def mock_error_response():
         mock_response.json.return_value = {
             "message": message,
             "error_code": error_code,
-            "request_id": request_id,
             "details": {},
         }
+        # The id is the response header's, never a body field.
+        mock_response.headers = {"X-Request-Id": request_id}
         mock_response.content = True
         return mock_response
 

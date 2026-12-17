@@ -281,6 +281,24 @@ def parse_retry_after(value: Any, now: Optional[float] = None) -> Optional[float
     return seconds
 
 
+#: The response header every Aetherfy answer carries its request id in.
+REQUEST_ID_HEADER = "X-Request-Id"
+
+
+def request_id_of(headers: Any) -> Optional[str]:
+    """The request id of an answer: its ``X-Request-Id`` header, or None.
+
+    The header is the one source, for every plane: it is on every answer the
+    API sends, whatever the body looks like (an error envelope, a flat
+    message, a page from a proxy, no body at all). The same id is in the error
+    body (``error.request_id`` from the vector API, ``detail.request_id`` from
+    the agent API); the body is not read, so a shape the body does not have can
+    never hide the id. A request that got no answer has no id.
+    """
+    value = headers.get(REQUEST_ID_HEADER) if hasattr(headers, "get") else None
+    return value if isinstance(value, str) and value else None
+
+
 def parse_error_response(
     response_data: Any, status_code: int, headers: Any = None
 ) -> AetherfyVectorsException:
@@ -297,8 +315,9 @@ def parse_error_response(
             input into a synthetic ``{"message": ...}`` so the rest of
             the mapping logic is uniform.
         status_code: HTTP status code.
-        headers: The response headers, when there are any: a 5xx refusal
-            carries the ``Retry-After`` it names.
+        headers: The response headers, when there are any: the exception's
+            ``request_id`` is their ``X-Request-Id`` (see ``request_id_of``),
+            and a 429 or a 5xx refusal carries the ``Retry-After`` it names.
 
     Returns:
         Appropriate exception instance.
@@ -328,11 +347,12 @@ def parse_error_response(
     # parse FastAPI's `detail` key. Per docs/REVIEW_FAQ.md section 56,
     # each consumer reads only from the surface(s) it talks to so its
     # parser stays simple and asserts the contract.
+    request_id = request_id_of(headers)
+
     if "error" in response_data and isinstance(response_data["error"], dict):
         error_obj = response_data["error"]
         message = error_obj.get("message", "Unknown error")
         error_code = error_obj.get("code")
-        request_id = response_data.get("request_id")
         details = error_obj
     elif "error" in response_data and isinstance(response_data["error"], str):
         # Some backend routes return {"error": "<message>"} (string-shaped).
@@ -340,12 +360,10 @@ def parse_error_response(
         # the details bag below.
         message = response_data["error"]
         error_code = response_data.get("error_code")
-        request_id = response_data.get("request_id")
         details = {}
     else:
         # Handle flat format: {"message": "...", "error_code": "..."}
         message = response_data.get("message", "Unknown error")
-        request_id = response_data.get("request_id")
         error_code = response_data.get("error_code")
         details = response_data.get("details", {})
 

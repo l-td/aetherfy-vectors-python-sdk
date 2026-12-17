@@ -358,14 +358,15 @@ def payload() -> Dict[str, Any]:
     url = "{0}/deployments/{1}/payload".format(
         api_url.rstrip("/"), quote(spawn_id, safe="")
     )
-    status, body, _ = _http.request_json(
+    status, body, _, request_id = _http.request_json(
         "GET", url, api_key=api_key, ua=_user_agent(), repeatable=True
     )
     if status != 200:
         raise PayloadUnavailable(
             "The payload fallback ({0}) answered {1}: {2}".format(
                 url, status, _message_of(body) or "no message"
-            )
+            ),
+            request_id=request_id,
         )
     if not isinstance(body, dict):
         raise PayloadUnavailable(
@@ -523,7 +524,7 @@ def _spawn_as(api_key: str, child: str, payload: Optional[Dict[str, Any]]) -> Sp
     # the run it makes and answers a repeat of the same id with that run, so a
     # spawn whose answer was lost on the way (a timeout after the request left)
     # is sent again safely and never makes a second run.
-    status, body, retry_after = _http.request_json(
+    status, body, retry_after, request_id = _http.request_json(
         "POST",
         url,
         api_key=api_key,
@@ -542,6 +543,7 @@ def _spawn_as(api_key: str, child: str, payload: Optional[Dict[str, Any]]) -> Sp
                 "The spawn was accepted with {0} but the body was not an "
                 "object, so the run cannot be identified.".format(status),
                 status_code=status,
+                request_id=request_id,
             )
         # A run waiting in the line has no job yet, and a run that is not
         # waiting has no place in it: null is an answer, not the string "None".
@@ -578,6 +580,7 @@ def _spawn_as(api_key: str, child: str, payload: Optional[Dict[str, Any]]) -> Sp
             payload_bytes=detail.get("payload_bytes"),
             max_bytes=detail.get("max_bytes"),
             details=detail,
+            request_id=request_id,
         )
     if status == 429 and code == AGENT_RUN_LINE_FULL:
         raise RunLineFull(
@@ -589,6 +592,7 @@ def _spawn_as(api_key: str, child: str, payload: Optional[Dict[str, Any]]) -> Sp
             limit=detail.get("limit"),
             details=detail,
             retry_after=retry_after,
+            request_id=request_id,
         )
     raise SpawnError(
         message,
@@ -596,6 +600,7 @@ def _spawn_as(api_key: str, child: str, payload: Optional[Dict[str, Any]]) -> Sp
         error_code=code,
         details=detail,
         retry_after=retry_after,
+        request_id=request_id,
     )
 
 
@@ -808,7 +813,7 @@ def _cancel_as(api_key: str, run_id: str) -> Cancellation:
     # REPEATABLE: a second cancel of the same run changes nothing (it answers
     # `stopping` with a count of 0, or `already_finished`), so a cancel whose
     # answer was lost is sent again rather than reported as maybe applied.
-    status, body, retry_after = _http.request_json(
+    status, body, retry_after, request_id = _http.request_json(
         "POST", url, api_key=api_key, ua=_user_agent(), repeatable=True
     )
 
@@ -820,6 +825,7 @@ def _cancel_as(api_key: str, run_id: str) -> Cancellation:
                 "Cancelling the run answered 200 with a body that has no run "
                 "and outcome, so what the cancel did is not known.",
                 status_code=status,
+                request_id=request_id,
             )
         message = body.get("message")
         cancelled_count = body.get("cancelled_count")
@@ -841,21 +847,25 @@ def _cancel_as(api_key: str, run_id: str) -> Cancellation:
     # with it; the out-of-scope 403 is mapped here and not on a read, because a
     # cancel has one problem to report with it (this key may not cancel that
     # run) and a read has another.
-    refusal = _shared_run_refusal(status, code, message, detail)
+    refusal = _shared_run_refusal(status, code, message, detail, request_id)
     if refusal is not None:
         raise refusal
     if status == 403 and code == AUTH_AGENT_KEY_OUT_OF_SCOPE:
         raise RunAccessDenied(
-            message, details=detail, error_code=AUTH_AGENT_KEY_OUT_OF_SCOPE
+            message,
+            details=detail,
+            error_code=AUTH_AGENT_KEY_OUT_OF_SCOPE,
+            request_id=request_id,
         )
     if status == 409 and code == DEPLOYMENT_NOT_A_RUN:
-        raise NotARun(message, details=detail)
+        raise NotARun(message, details=detail, request_id=request_id)
     raise RunCancelError(
         message,
         status_code=status,
         error_code=code,
         details=detail,
         retry_after=retry_after,
+        request_id=request_id,
     )
 
 
@@ -949,7 +959,7 @@ def send(run_id: str, body: Any, *, id: Optional[str] = None) -> Sent:
 def _send_as(api_key: str, run_id: str, body: Any, message_id: Optional[str]) -> Sent:
     if not run_id:
         raise ValueError("run_id must name the run the message is for.")
-    status, answer, retry_after = _http.request_json(
+    status, answer, retry_after, request_id = _http.request_json(
         "POST",
         "{0}/messages".format(_run_url(run_id)),
         api_key=api_key,
@@ -965,6 +975,7 @@ def _send_as(api_key: str, run_id: str, body: Any, message_id: Optional[str]) ->
                 "The message was accepted with {0} but the answer names no "
                 "message and recipient.".format(status),
                 status_code=status,
+                request_id=request_id,
             )
         seq = message.get("seq")
         return Sent(
@@ -975,7 +986,9 @@ def _send_as(api_key: str, run_id: str, body: Any, message_id: Optional[str]) ->
             recipient_state=recipient.get("state"),
             raw=answer,
         )
-    raise _message_refusal(status, answer, retry_after, "Sending the message")
+    raise _message_refusal(
+        status, answer, retry_after, "Sending the message", request_id
+    )
 
 
 def receive(
@@ -1049,7 +1062,7 @@ def _receive_as(
             # Kept until this call sees the wait through: if the request fails
             # after it may have arrived, the next call names the same wait.
             _pending_waits[run_id] = wait_id
-            status, answer, retry_after = _http.request_json(
+            status, answer, retry_after, request_id = _http.request_json(
                 "POST",
                 "{0}/messages/receive".format(_run_url(run_id)),
                 api_key=api_key,
@@ -1062,7 +1075,7 @@ def _receive_as(
                 # this id is outstanding.
                 _pending_waits.pop(run_id, None)
                 raise _message_refusal(
-                    status, answer, retry_after, "Receiving a message"
+                    status, answer, retry_after, "Receiving a message", request_id
                 )
             # What this call acknowledged is acknowledged: the next call starts clean.
             del pending[:]
@@ -1097,7 +1110,7 @@ def _wait_locally(base: str, api_key: str, wait_id: str) -> str:
     last_error: Optional[Exception] = None
     for _ in range(_LOCAL_WAIT_ATTEMPTS):
         try:
-            status, answer, _ = _http.request_json(
+            status, answer, _, _ = _http.request_json(
                 "POST",
                 "{0}/wait".format(base.rstrip("/")),
                 api_key=api_key,
@@ -1138,7 +1151,7 @@ def messages(*, after: int = 0) -> Iterator[Message]:
 def _messages_as(api_key: str, run_id: str, after: int) -> Iterator[Message]:
     cursor = after
     while True:
-        status, answer, retry_after = _http.request_json(
+        status, answer, retry_after, request_id = _http.request_json(
             "GET",
             "{0}/messages?after={1}".format(_run_url(run_id), int(cursor)),
             api_key=api_key,
@@ -1146,7 +1159,9 @@ def _messages_as(api_key: str, run_id: str, after: int) -> Iterator[Message]:
             repeatable=True,
         )
         if status != 200 or not isinstance(answer, dict):
-            raise _message_refusal(status, answer, retry_after, "Reading the mailbox")
+            raise _message_refusal(
+                status, answer, retry_after, "Reading the mailbox", request_id
+            )
         page = answer.get("messages")
         if not isinstance(page, list) or not page:
             return
@@ -1197,7 +1212,11 @@ def _message_from(item: Dict[str, Any]) -> Message:
 
 
 def _message_refusal(
-    status: int, body: Any, retry_after: Optional[float], doing: str
+    status: int,
+    body: Any,
+    retry_after: Optional[float],
+    doing: str,
+    request_id: Optional[str],
 ) -> AgentError:
     """The error a refused message call raises: THE CODE DECIDES, NOT THE STATUS ALONE, as in every call here."""
     detail = _detail_of(body)
@@ -1205,31 +1224,37 @@ def _message_refusal(
         doing, status
     )
     code = detail.get("code")
-    shared = _shared_run_refusal(status, code, message, detail)
+    shared = _shared_run_refusal(status, code, message, detail, request_id)
     if shared is not None:
         return shared
     if status == 403 and code == AUTH_AGENT_KEY_OUT_OF_SCOPE:
         return RunAccessDenied(
-            message, details=detail, error_code=AUTH_AGENT_KEY_OUT_OF_SCOPE
+            message,
+            details=detail,
+            error_code=AUTH_AGENT_KEY_OUT_OF_SCOPE,
+            request_id=request_id,
         )
     if status == 413 and code == RUN_MESSAGE_TOO_LARGE:
-        return MessageTooLarge(message, details=detail)
+        return MessageTooLarge(message, details=detail, request_id=request_id)
     if status == 429 and code == RUN_MESSAGE_RATE_LIMITED:
-        return MessageRateLimited(message, details=detail, retry_after=retry_after)
+        return MessageRateLimited(
+            message, details=detail, retry_after=retry_after, request_id=request_id
+        )
     if status == 429 and code == RUN_MAILBOX_FULL:
-        return MailboxFull(message, details=detail)
+        return MailboxFull(message, details=detail, request_id=request_id)
     if status == 429 and code == RUN_MESSAGE_STORAGE_FULL:
-        return MessageStorageFull(message, details=detail)
+        return MessageStorageFull(message, details=detail, request_id=request_id)
     if status == 409 and code == RUN_MESSAGE_RECIPIENT_ENDED:
-        return RecipientEnded(message, details=detail)
+        return RecipientEnded(message, details=detail, request_id=request_id)
     if status == 409 and code == RUN_MESSAGE_SENDER_ENDED:
-        return SenderEnded(message, details=detail)
+        return SenderEnded(message, details=detail, request_id=request_id)
     return MessageError(
         message,
         status_code=status,
         error_code=code,
         details=detail,
         retry_after=retry_after,
+        request_id=request_id,
     )
 
 
@@ -1716,7 +1741,7 @@ def _lookup(url: str, name: Optional[str], *, known: bool) -> Dict[str, Any]:
     ``PEER_HAS_NO_URL`` are what it promises not to rename.
     """
     api_key = _require("AETHERFY_API_KEY", "the key a peer lookup authenticates with")
-    status, body, retry_after = _http.request_json(
+    status, body, retry_after, request_id = _http.request_json(
         "GET",
         url,
         api_key=api_key,
@@ -1731,6 +1756,7 @@ def _lookup(url: str, name: Optional[str], *, known: bool) -> Dict[str, Any]:
                 "The peer lookup answered 200 with a body that is not an "
                 "object, so there is nothing to return.",
                 status_code=status,
+                request_id=request_id,
             )
         return body
 
@@ -1741,15 +1767,16 @@ def _lookup(url: str, name: Optional[str], *, known: bool) -> Dict[str, Any]:
     )
     code = detail.get("code")
     if status == 404 and code == AGENT_NOT_FOUND:
-        raise PeerNotFound(message, details=detail)
+        raise PeerNotFound(message, details=detail, request_id=request_id)
     if status == 409 and code == PEER_HAS_NO_URL:
-        raise PeerHasNoUrl(message, details=detail)
+        raise PeerHasNoUrl(message, details=detail, request_id=request_id)
     raise PeerLookupError(
         message,
         status_code=status,
         error_code=code,
         details=detail,
         retry_after=retry_after,
+        request_id=request_id,
     )
 
 
@@ -1866,15 +1893,19 @@ def _utc_from(value: Any) -> Optional[datetime]:
 
 
 def _shared_run_refusal(
-    status: int, code: Any, message: str, detail: Dict[str, Any]
+    status: int,
+    code: Any,
+    message: str,
+    detail: Dict[str, Any],
+    request_id: Optional[str],
 ) -> Optional[RunReadError]:
     """The two refusals every call on a run answers in the same words, as the
     types they have: no run has that id, and the run is another account's. None
     for anything else."""
     if status == 404 and code == DEPLOYMENT_NOT_FOUND:
-        return RunNotFound(message, details=detail)
+        return RunNotFound(message, details=detail, request_id=request_id)
     if status == 403 and code == DEPLOYMENT_ACCESS_DENIED:
-        return RunAccessDenied(message, details=detail)
+        return RunAccessDenied(message, details=detail, request_id=request_id)
     return None
 
 
@@ -1893,7 +1924,7 @@ def _read_run(
     exactly that reason. Two readers here is how one of them ends up mapping a
     403 the other maps as a 404.
     """
-    status, body, retry_after = _http.request_json(
+    status, body, retry_after, request_id = _http.request_json(
         "GET",
         url,
         api_key=api_key,
@@ -1908,6 +1939,7 @@ def _read_run(
                 "Reading the run answered 200 with a body that is not an "
                 "object, so there is no run to return.",
                 status_code=status,
+                request_id=request_id,
             )
         return _run_from(body)
 
@@ -1922,17 +1954,18 @@ def _read_run(
     # across every route; DEPLOYMENT_NOT_FOUND and DEPLOYMENT_ACCESS_DENIED are
     # what it publishes and promises not to rename. An unrecognised pairing
     # falls through to RunReadError, which reports exactly what arrived.
-    refusal = _shared_run_refusal(status, code, message, detail)
+    refusal = _shared_run_refusal(status, code, message, detail, request_id)
     if refusal is not None:
         raise refusal
     if status == 422 and code == DEPLOYMENT_WAIT_TIMEOUT_INVALID:
-        raise WaitTimeoutInvalid(message, details=detail)
+        raise WaitTimeoutInvalid(message, details=detail, request_id=request_id)
     raise RunReadError(
         message,
         status_code=status,
         error_code=code,
         details=detail,
         retry_after=retry_after,
+        request_id=request_id,
     )
 
 
